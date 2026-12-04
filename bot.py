@@ -40,6 +40,76 @@ TR = timezone(timedelta(hours=3))
 
 # Dusuk cikmasi para birimi icin OLUMLU olan gostergeler
 INVERSE = ("unemployment", "jobless", "claims", "claimant", "trade deficit", "budget deficit")
+# Haber adi (kucuk harf, parca eslesme) -> Turkce ad. Uzun/ozel olanlar once.
+TR_NAMES = [
+    ("non-farm employment change", "Tarim Disi Istihdam (NFP)"),
+    ("adp non-farm", "ADP Ozel Sektor Istihdami"),
+    ("average hourly earnings", "Ortalama Saatlik Kazanclar (ucret artisi)"),
+    ("unemployment claims", "Haftalik Issizlik Basvurulari"),
+    ("unemployment rate", "Issizlik Orani"),
+    ("jolts job openings", "JOLTS Acik Is Pozisyonlari"),
+    ("core pce price index", "Cekirdek PCE Fiyat Endeksi (Fed'in enflasyon gostergesi)"),
+    ("core cpi", "Cekirdek Enflasyon (TUFE, gida-enerji haric)"),
+    ("cpi flash estimate", "Enflasyon Oncu Tahmini (TUFE)"),
+    ("cpi", "Enflasyon (TUFE)"),
+    ("core ppi", "Cekirdek Uretici Enflasyonu (UFE)"),
+    ("ppi", "Uretici Enflasyonu (UFE)"),
+    ("federal funds rate", "Fed Faiz Karari"),
+    ("fomc statement", "Fed (FOMC) Karar Metni"),
+    ("fomc press conference", "Fed Basin Toplantisi"),
+    ("fomc meeting minutes", "Fed Toplanti Tutanaklari"),
+    ("fed chair", "Fed Baskani Konusmasi"),
+    ("main refinancing rate", "ECB Faiz Karari"),
+    ("monetary policy statement", "Para Politikasi Aciklamasi"),
+    ("ecb press conference", "ECB Basin Toplantisi"),
+    ("ecb president", "ECB Baskani Konusmasi"),
+    ("lagarde", "ECB Baskani Lagarde Konusmasi"),
+    ("advance gdp", "GSYH Oncu Tahmini (buyume)"),
+    ("prelim gdp", "GSYH Ilk Tahmin (buyume)"),
+    ("gdp", "GSYH (ekonomik buyume)"),
+    ("core retail sales", "Cekirdek Perakende Satislar"),
+    ("retail sales", "Perakende Satislar"),
+    ("ism manufacturing pmi", "ISM Imalat PMI"),
+    ("ism services pmi", "ISM Hizmet PMI"),
+    ("manufacturing pmi", "Imalat PMI (sanayi aktivitesi)"),
+    ("services pmi", "Hizmet PMI"),
+    ("uom consumer sentiment", "Michigan Tuketici Guveni"),
+    ("uom inflation expectations", "Michigan Enflasyon Beklentisi"),
+    ("cb consumer confidence", "Conference Board Tuketici Guveni"),
+    ("consumer confidence", "Tuketici Guveni"),
+    ("durable goods orders", "Dayanikli Mal Siparisleri"),
+    ("ifo business climate", "Almanya Ifo Is Dunyasi Guveni"),
+    ("zew economic sentiment", "ZEW Ekonomik Guven Endeksi"),
+    ("industrial production", "Sanayi Uretimi"),
+    ("trade balance", "Dis Ticaret Dengesi"),
+    ("building permits", "Insaat Izinleri"),
+    ("housing starts", "Konut Baslangiclari"),
+    ("existing home sales", "Ikinci El Konut Satislari"),
+    ("new home sales", "Yeni Konut Satislari"),
+    ("empire state", "New York Imalat Endeksi"),
+    ("philly fed", "Philadelphia Fed Imalat Endeksi"),
+    ("crude oil inventories", "Ham Petrol Stoklari"),
+    ("election", "Secim"),
+    ("speaks", "Konusma"),
+]
+
+
+def tr_name(title):
+    t = title.lower()
+    for key, name in TR_NAMES:
+        if key in t:
+            prefix = ""
+            for c, tr in (("german", "Almanya "), ("french", "Fransa "), ("italian", "Italya "),
+                          ("spanish", "Ispanya ")):
+                if t.startswith(c):
+                    prefix = tr
+            suffix = " (aylik)" if "m/m" in t else " (yillik)" if "y/y" in t else " (ceyreklik)" if "q/q" in t else ""
+            if key == "speaks":
+                return title.replace("Speaks", "").strip() + " Konusmasi"
+            return prefix + name + suffix
+    return ""
+
+
 IMPACT_ICON = {"High": "🔴", "Medium": "🟠", "Low": "🟡"}
 
 
@@ -127,7 +197,8 @@ def message(ev, mins):
     return (
         f"{head} {IMPACT_ICON.get(ev['impact'], '')} {ev['impact']}\n"
         f"{ev['country']} – {ev['title']}\n"
-        f"Saat: {t:%d.%m %H:%M} (TR)\n"
+        + (f"🇹🇷 {tr_name(ev['title'])}\n" if tr_name(ev["title"]) else "")
+        + f"Saat: {t:%d.%m %H:%M} (TR)\n"
         f"Beklenti: {ev['forecast'] or '-'} | Onceki: {ev['previous'] or '-'}\n"
         f"{direction(ev)}\n"
         f"{eurusd(ev)}\n"
@@ -152,7 +223,9 @@ def daily_summary(events):
     lines = ["📅 Bugunun haberleri (TR saati):"]
     for e in rows:
         t = datetime.fromisoformat(e["date"]).astimezone(TR)
-        lines.append(f"{t:%H:%M} {IMPACT_ICON.get(e['impact'], '')} {e['country']} {e['title']}")
+        tr = tr_name(e["title"])
+        lines.append(f"{t:%H:%M} {IMPACT_ICON.get(e['impact'], '')} {e['country']} {e['title']}"
+                     + (f"\n      🇹🇷 {tr}" if tr else ""))
         if e["country"] in ("USD", "EUR"):
             lines.append("      " + eurusd(e).replace("💱 ", ""))
     return "\n".join(lines)
