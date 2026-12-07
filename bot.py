@@ -269,6 +269,21 @@ def main():
         sys.exit("TELEGRAM_CHAT_ID yok. Once: python bot.py chatid")
     if "once" in sys.argv:
         return run_once()
+    if "bugun" in sys.argv or "hafta" in sys.argv:
+        events = [
+            e for e in fetch()
+            if e["impact"] in IMPACTS and (not CURRENCIES or e["country"] in CURRENCIES)
+        ]
+        if "hafta" in sys.argv:
+            text = "\n\n".join(message(e, 99999).split("\n", 1)[1] for e in events) or "Bu hafta haber yok."
+            text = "🗓 Bu haftanin haberleri:\n\n" + text
+        else:
+            text = daily_summary(events)
+        print(text)
+        if "gonder" in sys.argv:
+            for i in range(0, len(text), 4000):  # Telegram mesaj siniri
+                send(text[i:i + 4000])
+        return
 
     sent = set(json.loads(SENT_FILE.read_text())) if SENT_FILE.exists() else set()
     events, last_fetch, summary_day = [], 0, None
