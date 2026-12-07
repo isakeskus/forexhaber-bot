@@ -176,13 +176,21 @@ def eurusd(ev):
 
 
 def send(text):
-    r = requests.post(
-        f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-        json={"chat_id": CHAT_ID, "text": text},
-        timeout=15,
-    )
-    if not r.ok:
-        print("Telegram hatasi:", r.text)
+    """Mesaj gonderir; baglanti koparsa 3 kez tekrar dener, bot durmaz."""
+    for attempt in range(3):
+        try:
+            r = requests.post(
+                f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+                json={"chat_id": CHAT_ID, "text": text},
+                timeout=15,
+            )
+            if r.ok:
+                return True
+            print("Telegram hatasi:", r.text)
+        except requests.RequestException as ex:
+            print(f"Telegram baglanti hatasi (deneme {attempt + 1}):", ex)
+        time.sleep(3)
+    return False
 
 
 def fetch():
