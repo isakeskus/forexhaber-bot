@@ -2,7 +2,7 @@ name: Forex haber botu
 
 on:
   schedule:
-    - cron: "*/5 * * * 0-5"   # Pazar-Cuma, 5 dk'da bir (GitHub bunu birkac dk geciktirebilir)
+    - cron: "*/5 10-15 * * 1-5"   # Yedek: Pzt-Cuma 13:00-19:00 TR (UTC 10-15). Ana tetik: cron-job.org
   workflow_dispatch:
 
 permissions:
