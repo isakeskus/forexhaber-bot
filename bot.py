@@ -231,6 +231,45 @@ def daily_summary(events):
     return "\n".join(lines)
 
 
+OFFSET_FILE = BASE / "offset.txt"
+HELP = ("Komutlar:\n/haberler veya /bugun – bugunun haberleri\n/hafta – bu haftanin haberleri\n"
+        "Not: Bot 5 dk'da bir kontrol ettigi icin cevap birkac dakika gecikebilir.")
+
+
+def week_text(events):
+    text = "\n\n".join(message(e, 99999).split("\n", 1)[1] for e in events) or "Bu hafta haber yok."
+    return "🗓 Bu haftanin haberleri:\n\n" + text
+
+
+def send_long(text):
+    for i in range(0, len(text), 4000):  # Telegram mesaj siniri
+        send(text[i:i + 4000])
+
+
+def handle_commands(events):
+    """Bota yazilan /haberler, /bugun, /hafta komutlarini cevaplar."""
+    offset = int(OFFSET_FILE.read_text()) if OFFSET_FILE.exists() else 0
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{TOKEN}/getUpdates",
+                         params={"offset": offset, "timeout": 0}, timeout=15).json()
+    except Exception as ex:
+        print("Komut okuma hatasi:", ex)
+        return
+    for u in r.get("result", []):
+        offset = u["update_id"] + 1
+        msg = u.get("message") or {}
+        if str(msg.get("chat", {}).get("id")) != str(CHAT_ID):
+            continue  # sadece senin sohbetine cevap ver
+        cmd = (msg.get("text") or "").strip().lower().split("@")[0]
+        if cmd in ("/haberler", "/bugun", "/bugün"):
+            send(daily_summary(events))
+        elif cmd == "/hafta":
+            send_long(week_text(events))
+        elif cmd.startswith("/"):
+            send(HELP)
+    OFFSET_FILE.write_text(str(offset))
+
+
 def run_once():
     """GitHub Actions icin: tek calisma. Zamanlama kayabildigi icin pencereli calisir:
     20 dk icindeki haber icin bir kez on uyari, gunde bir kez ozet."""
@@ -244,6 +283,7 @@ def run_once():
     if now.astimezone(TR).hour >= 8 and f"summary|{day}" not in sent:
         send(daily_summary(events))
         sent.add(f"summary|{day}")
+    handle_commands(events)
     for ev in events:
         left = (datetime.fromisoformat(ev["date"]) - now).total_seconds() / 60
         key = f"{ev['date']}|{ev['country']}|{ev['title']}|pre"
@@ -275,14 +315,12 @@ def main():
             if e["impact"] in IMPACTS and (not CURRENCIES or e["country"] in CURRENCIES)
         ]
         if "hafta" in sys.argv:
-            text = "\n\n".join(message(e, 99999).split("\n", 1)[1] for e in events) or "Bu hafta haber yok."
-            text = "🗓 Bu haftanin haberleri:\n\n" + text
+            text = week_text(events)
         else:
             text = daily_summary(events)
         print(text)
         if "gonder" in sys.argv:
-            for i in range(0, len(text), 4000):  # Telegram mesaj siniri
-                send(text[i:i + 4000])
+            send_long(text)
         return
 
     sent = set(json.loads(SENT_FILE.read_text())) if SENT_FILE.exists() else set()
