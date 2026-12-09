@@ -254,12 +254,13 @@ def send_long(text):
         send(text[i:i + 4000])
 
 
-def handle_commands(events):
-    """Bota yazilan /haberler, /bugun, /hafta komutlarini cevaplar."""
+def handle_commands(events, wait=0):
+    """Bota yazilan /haberler, /bugun, /hafta komutlarini cevaplar.
+    wait>0 ise o kadar saniye yeni mesaj bekler (anlik cevap icin)."""
     offset = int(OFFSET_FILE.read_text()) if OFFSET_FILE.exists() else 0
     try:
         r = requests.get(f"https://api.telegram.org/bot{TOKEN}/getUpdates",
-                         params={"offset": offset, "timeout": 0}, timeout=15).json()
+                         params={"offset": offset, "timeout": wait}, timeout=wait + 15).json()
     except Exception as ex:
         print("Komut okuma hatasi:", ex)
         return
@@ -331,37 +332,46 @@ def main():
             send_long(text)
         return
 
+    # Surekli calisma (bilgisayar acikken): komutlara aninda cevap, 15/2 dk ve haber aninda uyari
     sent = set(json.loads(SENT_FILE.read_text())) if SENT_FILE.exists() else set()
-    events, last_fetch, summary_day = [], 0, None
-    send("✅ Forex haber botu basladi.")
+    events, last_fetch = [], 0
+    send("✅ Forex haber botu bilgisayarda basladi (anlik takip).")
 
     while True:
-        now = datetime.now(timezone.utc)
-        if time.time() - last_fetch > 30 * 60 or not events:
-            try:
-                events = [
-                    e for e in fetch()
-                    if e["impact"] in IMPACTS and (not CURRENCIES or e["country"] in CURRENCIES)
-                ]
-                last_fetch = time.time()
-            except Exception as ex:
-                print("Besleme hatasi:", ex)
+        try:
+            now = datetime.now(timezone.utc)
+            if time.time() - last_fetch > 30 * 60 or not events:
+                try:
+                    events = [
+                        e for e in fetch()
+                        if e["impact"] in IMPACTS and (not CURRENCIES or e["country"] in CURRENCIES)
+                    ]
+                    last_fetch = time.time()
+                except Exception as ex:
+                    print("Besleme hatasi:", ex)
+                    last_fetch = time.time() - 25 * 60  # 5 dk sonra tekrar dene
 
-        if summary_day != now.astimezone(TR).date() and now.astimezone(TR).hour >= 8:
-            summary_day = now.astimezone(TR).date()
-            send(daily_summary(events))
+            day = now.astimezone(TR).date().isoformat()
+            if now.astimezone(TR).hour >= 8 and f"summary|{day}" not in sent and events:
+                send(daily_summary(events))
+                sent.add(f"summary|{day}")
+                SENT_FILE.write_text(json.dumps(sorted(sent), indent=0))
 
-        for ev in events:
-            t = datetime.fromisoformat(ev["date"])
-            left = (t - now).total_seconds() / 60
-            for m in REMIND_MIN + [0]:
-                key = f"{ev['date']}|{ev['country']}|{ev['title']}|{m}"
-                if key not in sent and m - 1 < left <= m:
-                    send(message(ev, m))
-                    sent.add(key)
-                    SENT_FILE.write_text(json.dumps(sorted(sent)))
-        time.sleep(30)
+            for ev in events:
+                left = (datetime.fromisoformat(ev["date"]) - now).total_seconds() / 60
+                for m in REMIND_MIN + [0]:
+                    key = f"{ev['date']}|{ev['country']}|{ev['title']}|{m}"
+                    if key not in sent and m - 1 < left <= m:
+                        send(message(ev, m))
+                        sent.add(key)
+                        SENT_FILE.write_text(json.dumps(sorted(sent), indent=0))
 
+            handle_commands(events, wait=20)  # 20 sn boyunca komut bekler; gelirse hemen cevaplar
+        except Exception as ex:
+            print("Hata:", ex)
+            time.sleep(10)
 
 if __name__ == "__main__":
+    if sys.executable.lower().endswith("pythonw.exe"):  # pencere yok: ciktiyi dosyaya yaz
+        sys.stdout = sys.stderr = open(BASE / "bot.log", "a", encoding="utf-8", buffering=1)
     main()
